@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>後台管理 - 拖移驗證</title>
+    <link rel="stylesheet" href="./bootstrap.css">
+    <link rel="stylesheet" href="./style.css">
+    <style>
+        body { background-color: #eceff1; }
+
+        .captcha-container { background: #fff; border-radius: 12px; padding: 20px; border: 1px solid #eee; }
+        .captcha-title { font-weight: bold; margin-bottom: 15px; font-size: 1.1rem; }
+
+        .captcha-boxes { display: flex; gap: 20px; height: 320px; }
+
+        .captcha-box {
+            flex: 1;
+            position: relative;
+            background: #fdfdfd;
+            border: 3px dashed #cbd5e0;
+            border-radius: 15px;
+            overflow: hidden;
+            transition: all 0.3s;
+        }
+
+        .captcha-box.drag-over { background: #ebf8ff; border-color: #4299e1; }
+        .target-box { border-color: #48bb78; background: #f0fff4; }
+
+        .ball {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            position: absolute;
+            cursor: grab;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            user-select: none;
+            z-index: 10;
+        }
+        .ball:active { cursor: grabbing; }
+        .ball-red { background: red; }
+        .ball-green { background: green; }
+
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <div class="container">
+        <div class=" card-box p-4">
+            <h3 class="text-center mb-4">系統管理登入</h3>
+
+            <div v-if="errorMessage" class="alert alert-danger mb-3">{{ errorMessage }}</div>
+
+            <form @submit.prevent="handleLogin">
+                <div class="mb-3">
+                    <label class="form-label">帳號</label>
+                    <input type="text" v-model="form.username" class="form-control">
+                </div>
+                <div class="mb-4">
+                    <label class="form-label">密碼</label>
+                    <input type="password" v-model="form.password" class="form-control">
+                </div>
+
+                <div class="captcha-container mb-4">
+                    <div class="captcha-title text-center">
+                        請拖移 <span class="badge bg-danger">{{ captcha.requireRed }}</span> 個紅球 與
+                        <span class="badge bg-success">{{ captcha.requireGreen }}</span> 個綠球 到右邊框內
+                    </div>
+
+                    <div class="captcha-boxes">
+                        <div class="card-box captcha-box"
+                             @dragover.prevent="onDragOver"
+                             @dragleave="onDragLeave"
+                             @drop="onDrop($event, 'source')">
+                            <div v-for="ball in ballsInSource"
+                                 :key="ball.id"
+                                 class="ball"
+                                 :class="ball.color === 'red' ? 'ball-red' : 'ball-green'"
+                                 draggable="true"
+                                 @dragstart="onDragStart($event, ball.id)"
+                                 :style="{ top: ball.y + '%', left: ball.x + '%' }">
+                            </div>
+                        </div>
+
+                        <div class="card-box captcha-box target-box"
+                             @dragover.prevent="onDragOver"
+                             @dragleave="onDragLeave"
+                             @drop="onDrop($event, 'target')">
+                            <div v-for="ball in ballsInTarget"
+                                 :key="ball.id"
+                                 class="ball"
+                                 :class="ball.color === 'red' ? 'ball-red' : 'ball-green'"
+                                 draggable="true"
+                                 @dragstart="onDragStart($event, ball.id)"
+                                 :style="{ top: ball.y + '%', left: ball.x + '%' }">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-dark w-100 py-2">登入系統</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script src="./vue.3.5.13.js"></script>
+<script>
+    const { createApp } = Vue;
+
+    createApp({
+        data() {
+            return {
+                form: { username: '', password: '' },
+                errorMessage: '',
+                captcha: { requireRed: 0, requireGreen: 0 },
+                balls: []
+            };
+        },
+        computed: {
+            ballsInSource() { return this.balls.filter(b => b.location === 'source'); },
+            ballsInTarget() { return this.balls.filter(b => b.location === 'target'); }
+        },
+        mounted() {
+            if (localStorage.getItem('isLoggedIn') === 'true') {
+                window.location.href = './manage.html';
+                return;
+            }
+            this.generateCaptcha();
+        },
+        methods: {
+            generateCaptcha() {
+                this.captcha.requireRed = Math.floor(Math.random() * 4) + 1;
+                this.captcha.requireGreen = Math.floor(Math.random() * 4) + 1;
+
+                const newBalls = [];
+                for (let i = 0; i < 12; i++) {
+                    newBalls.push({
+                        id: i,
+                        color: i < 6 ? 'red' : 'green',
+                        location: 'source',
+                        x: Math.floor(Math.random() * 80) + 5,
+                        y: Math.floor(Math.random() * 80) + 5
+                    });
+                }
+                this.balls = newBalls;
+            },
+
+            onDragStart(e, ballId) {
+                e.dataTransfer.setData('ballId', ballId);
+                const rect = e.target.getBoundingClientRect();
+                e.dataTransfer.setData('offsetX', e.clientX - rect.left);
+                e.dataTransfer.setData('offsetY', e.clientY - rect.top);
+            },
+
+            onDragOver(e) { e.currentTarget.classList.add('drag-over'); },
+            onDragLeave(e) { e.currentTarget.classList.remove('drag-over'); },
+
+            onDrop(e, targetLocation) {
+                e.currentTarget.classList.remove('drag-over');
+                const ballId = e.dataTransfer.getData('ballId');
+                const offsetX = e.dataTransfer.getData('offsetX');
+                const offsetY = e.dataTransfer.getData('offsetY');
+
+                const ball = this.balls.find(b => b.id == ballId);
+                if (ball) {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    let newX = ((e.clientX - rect.left - offsetX) / rect.width) * 100;
+                    let newY = ((e.clientY - rect.top - offsetY) / rect.height) * 100;
+
+                    ball.x = Math.max(0, Math.min(90, newX));
+                    ball.y = Math.max(0, Math.min(90, newY));
+                    ball.location = targetLocation;
+                }
+            },
+
+            handleLogin() {
+                const targetBalls = this.ballsInTarget;
+                const r = targetBalls.filter(b => b.color === 'red').length;
+                const g = targetBalls.filter(b => b.color === 'green').length;
+
+                if (r !== this.captcha.requireRed || g !== this.captcha.requireGreen) {
+                    this.errorMessage = `驗證失敗`;
+                    this.generateCaptcha();
+                    return;
+                }
+
+                if (this.form.username === 'admin' && this.form.password === '1234') {
+                    localStorage.setItem('isLoggedIn', 'true');
+                    window.location.href = './manage.html';
+                } else {
+                    this.errorMessage = '帳號或密碼錯誤';
+                    this.generateCaptcha();
+                }
+            }
+        }
+    }).mount("#app");
+</script>
+</body>
+</html>

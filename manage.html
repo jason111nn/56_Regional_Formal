@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>探索台灣 - 後台管理系統</title>
+    <link rel="stylesheet" href="./bootstrap.css">
+    <link rel="stylesheet" href="./style.css">
+    <style>
+        /* 後台專用微調 */
+        #app {
+            padding-top: 100px;
+            justify-content: flex-start;
+        }
+
+        .admin-container {
+            width: 90vw;
+            max-width: 1200px;
+        }
+
+        .table-img {
+            width: 80px;
+            height: 60px;
+            object-fit: cover;
+            border-radius: 5px;
+        }
+
+        .btn-tab {
+            min-width: 150px;
+            font-weight: bold;
+        }
+
+        .action-btns {
+            display: flex;
+            gap: 5px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <header>
+        <div class="d-flex align-items-center">
+            <img class="logo" src="./media_files/images/logo.svg" alt="LOGO">
+            <h3 class="ms-2">後台管理中心</h3>
+        </div>
+        <div class="desk-nav">
+            <button class="btn btn-tab m-2" :class="cur.tab === 'sub' ? 'btn-primary':'btn-outline-primary'"
+                    @click="cur.tab = 'sub'">管理留言
+            </button>
+            <button class="btn btn-tab m-2" :class="cur.tab === 'area' ? 'btn-success':'btn-outline-success'"
+                    @click="cur.tab = 'area'">管理行程
+            </button>
+        </div>
+        <div>
+            <button class="btn btn-danger m-2" @click="logout">登出</button>
+            <a class="btn btn-outline-secondary m-2" href="./index.html">回首頁</a>
+        </div>
+    </header>
+
+    <div class="admin-container mt-4">
+        <transition name="fade" mode="out-in">
+
+            <div v-if="cur.tab === 'sub'" key="sub" class="card-box shadow-sm">
+                <h4 class="mb-4 font-weight-bold text-primary">📩 聯絡留言管理</h4>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead class="table-light">
+                        <tr>
+                            <th>ID</th>
+                            <th>姓名</th>
+                            <th>Email</th>
+                            <th>留言內容</th>
+                            <th>操作</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr v-for="item in db.sub" :key="item.id">
+                            <td>{{ item.id }}</td>
+                            <td>
+                                <input v-if="isEditing('sub', item.id)" v-model="editSub.name"
+                                       class="form-control form-control-sm">
+                                <span v-else>{{ item.name }}</span>
+                            </td>
+                            <td>
+                                <input v-if="isEditing('sub', item.id)" v-model="editSub.email"
+                                       class="form-control form-control-sm">
+                                <span v-else>{{ item.email }}</span>
+                            </td>
+                            <td>
+                                <textarea v-if="isEditing('sub', item.id)" v-model="editSub.message"
+                                          class="form-control form-control-sm"></textarea>
+                                <span v-else>{{ item.message }}</span>
+                            </td>
+                            <td class="action-btns">
+                                <template v-if="isEditing('sub', item.id)">
+                                    <button class="btn btn-sm btn-success" @click="saveSub">儲存</button>
+                                    <button class="btn btn-sm btn-secondary" @click="editId.sub = null">取消</button>
+                                </template>
+                                <template v-else>
+                                    <button class="btn btn-sm btn-outline-primary" @click="startEditSub(item)">修改
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-danger" @click="delSub(item.id)">刪除</button>
+                                </template>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div v-else-if="cur.tab === 'area'" key="area" class="card-box shadow-sm">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h4 class="font-weight-bold text-success">🎡 體驗行程管理</h4>
+                    <button class="btn btn-success" @click="openAddArea">+ 新增行程</button>
+                </div>
+
+                <div v-if="isAddingArea" class="alert alert-light border mb-4 p-3 shadow-sm">
+                    <h5>新增行程資料</h5>
+                    <div class="row g-2">
+                        <div class="col-md-3"><input v-model="newArea.title" placeholder="中文標題"
+                                                     class="form-control"></div>
+                        <div class="col-md-3"><input v-model="newArea.title_en" placeholder="英文標題"
+                                                     class="form-control"></div>
+                        <div class="col-md-4"><input type="file" @change="e => newArea.image = e.target.files[0]"
+                                                     class="form-control"></div>
+                        <div class="col-md-2 d-flex gap-2">
+                            <button class="btn btn-success w-100" @click="saveNewArea">送出</button>
+                            <button class="btn btn-secondary w-100" @click="isAddingArea = false">取消</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead class="table-light">
+                        <tr>
+                            <th>圖片預覽</th>
+                            <th>標題 (中/英)</th>
+                            <th>操作</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr v-for="item in db.area" :key="item.id">
+                            <td>
+                                <img :src="(isEditing('area', item.id) && editArea.preview) ? editArea.preview : item.image"
+                                     class="table-img">
+
+                                <div v-if="isEditing('area', item.id)" class="mt-2">
+                                    <input type="file" @change="previewImage" class="form-control form-control-sm">
+                                </div>
+                            </td>
+
+                            <td>
+                                <template v-if="isEditing('area', item.id)">
+                                    <input v-model="editArea.title" class="form-control form-control-sm mb-1"
+                                           placeholder="中文標題">
+                                    <input v-model="editArea.title_en" class="form-control form-control-sm"
+                                           placeholder="英文標題">
+                                </template>
+                                <span v-else>{{ item.title }}<br><small class="text-muted">{{ item.title_en
+                                    }}</small></span>
+                            </td>
+
+                            <td class="action-btns">
+                                <template v-if="isEditing('area', item.id)">
+                                    <button class="btn btn-sm btn-success" @click="saveArea">儲存</button>
+                                    <button class="btn btn-sm btn-secondary" @click="editId.area = null">取消</button>
+                                </template>
+                                <template v-else>
+                                    <button class="btn btn-sm btn-outline-primary" @click="startEditArea(item)">修改
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-danger" @click="delArea(item.id)">刪除
+                                    </button>
+                                </template>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </transition>
+    </div>
+</div>
+
+
+<script src="./vue.3.5.13.js"></script>
+<script>
+    const { createApp } = Vue;
+
+    createApp({
+        data() {
+            return {
+                cur: { tab: 'sub' },
+                db: { sub: [], area: [] },
+
+                editId: { sub: null, area: null },
+
+                editSub: { id: null, name: '', email: '', message: '' },
+                editArea: { id: null, title: '', title_en: '', image: '', newImage: null, preview: null },
+
+                isAddingArea: false,
+                newArea: { title: '', title_en: '', image: null }
+            };
+        },
+
+        mounted() {
+            if (localStorage.getItem('isLoggedIn') !== 'true') {
+                window.location.href = './login.html';
+                return;
+            }
+            this.fetchData();
+        },
+
+        methods: {
+            async fetchData() {
+                try {
+                    this.db.sub = await fetch('./api/getMsg.php').then(r => r.json());
+                    this.db.area = await fetch('./api/getArea.php').then(r => r.json());
+                } catch (e) {
+                    console.error("資料讀取失敗", e);
+                }
+            },
+
+            isEditing(type, id) {
+                return this.editId[type] === id;
+            },
+
+            startEditSub(item) {
+                this.editId.sub = item.id;
+                this.editSub = { ...item };
+            },
+
+            async saveSub() {
+                let fd = new FormData();
+                fd.append('id', this.editSub.id);
+                fd.append('name', this.editSub.name);
+                fd.append('email', this.editSub.email);
+                fd.append('message', this.editSub.message);
+
+                await fetch('./api/editMsg.php', { method: 'POST', body: fd });
+
+                const idx = this.db.sub.findIndex(i => i.id === this.editSub.id);
+                this.db.sub[idx] = { ...this.editSub };
+                this.editId.sub = null;
+            },
+
+            async delSub(id) {
+                if (!confirm('確定刪除此留言？')) return;
+
+                let fd = new FormData();
+                fd.append('id', id);
+
+                await fetch('./api/delMsg.php', { method: 'POST', body: fd });
+                this.db.sub = this.db.sub.filter(i => i.id !== id);
+            },
+
+            openAddArea() {
+                this.isAddingArea = true;
+            },
+
+            async saveNewArea() {
+                if (!this.newArea.title || !this.newArea.image) return alert('中文標題與圖片為必填！');
+
+                let fd = new FormData();
+                fd.append('title', this.newArea.title);
+                fd.append('title_en', this.newArea.title_en || '');
+                fd.append('image', this.newArea.image);
+
+                await fetch('./api/addArea.php', { method: 'POST', body: fd });
+
+                this.isAddingArea = false;
+                this.newArea = { title: '', title_en: '', image: null };
+                this.fetchData(); // 重抓資料以獲取新 ID 與圖片路徑
+            },
+
+            startEditArea(item) {
+                this.editId.area = item.id;
+                // 進入編輯時，清空新圖與預覽
+                this.editArea = { ...item, newImage: null, preview: null };
+            },
+
+            previewImage(e) {
+                const file = e.target.files[0];
+                if (file) {
+                    this.editArea.newImage = file;
+                    this.editArea.preview = URL.createObjectURL(file); // 產生預覽 URL
+                } else {
+                    this.editArea.newImage = null;
+                    this.editArea.preview = null;
+                }
+            },
+
+            async saveArea() {
+                let fd = new FormData();
+                fd.append('id', this.editArea.id);
+                fd.append('title', this.editArea.title);
+                fd.append('title_en', this.editArea.title_en || '');
+
+                if (this.editArea.newImage) {
+                    fd.append('image', this.editArea.newImage);
+                }
+
+                await fetch('./api/editArea.php', { method: 'POST', body: fd });
+                this.editId.area = null;
+                this.fetchData();
+            },
+
+            async delArea(id) {
+                if (!confirm('確定刪除此行程？')) return;
+
+                let fd = new FormData();
+                fd.append('id', id);
+
+                await fetch('./api/delArea.php', { method: 'POST', body: fd });
+                this.db.area = this.db.area.filter(i => i.id !== id);
+            },
+            logout() {
+                localStorage.removeItem('isLoggedIn');
+                window.location.href = './login.html';
+            }
+        }
+    }).mount("#app");
+</script>
+</body>
+</html>
